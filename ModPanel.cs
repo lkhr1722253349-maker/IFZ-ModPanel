@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 partial class ModPanel : Form
 {
-    const int VersionNumber = 11;
+    const int VersionNumber = 12;
     const string HubName = "IFZ Mod Hub";
     const string Repository = "lkhr1722253349-maker/IFZ-ModPanel";
     const string ReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
@@ -77,7 +77,7 @@ partial class ModPanel : Form
         sidebarTitle = new SidebarTitle { Dock = DockStyle.Top, Text = HubName,
             TextAlign = ContentAlignment.MiddleLeft };
         versionRule = new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = Color.White };
-        versionLabel = new Label { Dock = DockStyle.Bottom, Text = VersionNumber.ToString(),
+        versionLabel = new Label { Dock = DockStyle.Bottom, Text = "Version " + VersionNumber,
             TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.White };
         sidebar.Controls.Add(versionRule);
         sidebar.Controls.Add(versionLabel);
@@ -704,6 +704,7 @@ partial class ModPanel : Form
         }
     }
 }
+
 
 
 
