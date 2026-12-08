@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 partial class ModPanel : Form
 {
-    const int VersionNumber = 3;
+    const int VersionNumber = 4;
     const string Repository = "lkhr1722253349-maker/IFZ-ModPanel";
     const string ReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
     static readonly string Root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
@@ -24,6 +24,7 @@ partial class ModPanel : Form
     static readonly Color Border = Color.FromArgb(68, 68, 76);
     static readonly Color Yellow = Color.FromArgb(245, 206, 104);
     static readonly Color Red = Color.FromArgb(255, 132, 133);
+    Button pendingSaveDelete;
     readonly Button[] navigation = new Button[3];
     readonly Panel content = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
     readonly Label updateStatus = new Label { Dock = DockStyle.Bottom, Height = 30, ForeColor = Yellow, Padding = new Padding(14,0,0,0) };
@@ -79,7 +80,10 @@ partial class ModPanel : Form
         button.FlatAppearance.BorderSize = 1;
         button.FlatAppearance.BorderColor = Border;
         button.FlatAppearance.MouseOverBackColor = Color.FromArgb(55, 55, 60);
-        button.Click += delegate { RunAction(click); };
+        button.Click += delegate {
+            if (pendingSaveDelete != button) ResetSaveDelete();
+            RunAction(click);
+        };
         return button;
     }
 
@@ -197,6 +201,37 @@ partial class ModPanel : Form
             ShowMods();
         }, null, enabled && pluginEnabled);
     }
+    void ResetSaveDelete()
+    {
+        if (pendingSaveDelete == null) return;
+        pendingSaveDelete.Text = "删除";
+        pendingSaveDelete.BackColor = Rail;
+        pendingSaveDelete.ForeColor = Red;
+        pendingSaveDelete.FlatAppearance.BorderColor = Border;
+        pendingSaveDelete = null;
+    }
+
+    Button SaveDeleteButton(Action remove)
+    {
+        Button button = null;
+        button = Button("删除", delegate {
+            if (GameRunning()) throw new InvalidOperationException("请退出游戏后再删除存档。");
+            if (pendingSaveDelete == button)
+            {
+                ResetSaveDelete();
+                remove();
+                return;
+            }
+            pendingSaveDelete = button;
+            button.Text = "确认删除";
+            button.BackColor = Color.FromArgb(54, 31, 34);
+            button.FlatAppearance.BorderColor = Red;
+        });
+        button.ForeColor = Red;
+        button.AccessibleDescription = "再次点击后将存档移入回收站。";
+        return button;
+    }
+
     void ShowSaves()
     {
         SelectPage(2);
@@ -206,7 +241,15 @@ partial class ModPanel : Form
         foreach (var item in new DirectoryInfo(Saves).EnumerateDirectories()
             .Where(d => File.Exists(Path.Combine(d.FullName, "info.json"))).OrderByDescending(d => d.LastWriteTime))
             Row(rows, item.Name, item.LastWriteTime.ToString("yyyy-MM-dd HH:mm"), "打开",
-                delegate { Process.Start(item.FullName); }, null, false);
+                delegate { Process.Start(item.FullName); }, delegate {
+                    if ((new DirectoryInfo(item.FullName).Attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException("无法通过面板删除链接目录。");
+                    Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(item.FullName,
+                        Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                        Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin,
+                        Microsoft.VisualBasic.FileIO.UICancelOption.DoNothing);
+                    ShowSaves();
+                }, false, true);
     }
 
     TableLayoutPanel Rows(string title)
@@ -221,14 +264,14 @@ partial class ModPanel : Form
         return rows;
     }
 
-    void Row(TableLayoutPanel rows, string name, string detail, string action, Action click, Action remove, bool enabled)
+    void Row(TableLayoutPanel rows, string name, string detail, string action, Action click, Action remove, bool enabled, bool saveDelete = false)
     {
         var row = new TableLayoutPanel { ColumnCount = 4, Dock = DockStyle.Top, Height = 54,
             Margin = new Padding(0,0,0,5), BackColor = Rail };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 147));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 67));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 85));
         row.Controls.Add(new Label { Text = name, AutoEllipsis = true, Dock = DockStyle.Fill,
             Padding = new Padding(12,0,0,0), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
         row.Controls.Add(new Label { Text = detail, AutoEllipsis = true, Dock = DockStyle.Fill,
@@ -241,10 +284,11 @@ partial class ModPanel : Form
             if (enabled) { state.ForeColor = Accent; state.FlatAppearance.BorderColor = Accent; }
             row.Controls.Add(state, 2, 0);
         }
-        if (remove != null) { var delete = Button("卸载", remove); delete.Dock = DockStyle.Fill; delete.ForeColor = Red; row.Controls.Add(delete, 3, 0); }
+        if (remove != null) { var delete = saveDelete ? SaveDeleteButton(remove) : Button("卸载", remove); delete.Dock = DockStyle.Fill; delete.ForeColor = Red; row.Controls.Add(delete, 3, 0); }
         rows.Controls.Add(row);
     }
 }
+
 
 
 
