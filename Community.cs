@@ -131,7 +131,7 @@ partial class ModPanel
             Padding = new Padding(UiPixels(15), UiPixels(8), UiPixels(12), UiPixels(8)),
             Margin = new Padding(0, 0, 0, UiPixels(7)), BackColor = Surface, Fill = Rail };
         card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        card.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(108)));
+        card.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(134)));
         var caption = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3,
             RowStyles = { new RowStyle(SizeType.Percent, 31), new RowStyle(SizeType.Percent, 36), new RowStyle(SizeType.Percent, 33) },
             BackColor = Rail, Margin = Padding.Empty };
@@ -146,18 +146,27 @@ partial class ModPanel
         string dll = PluginPath(mod);
         bool installed = File.Exists(dll) || File.Exists(dll + ".disabled");
         string versionStamp = ReadInstalledHash(dll);
-        string label = !installed ? "安装" : SameHash(versionStamp, mod.dllSha256) ? "已安装"
-            : "安装此版本";
-        var install = Button(label, delegate { InstallCommunityMod(mod); });
-        install.Enabled = !communityInstalling && !catalogLoading && label != "已安装";
-        install.BackColor = Color.FromArgb(53, 70, 109);
-        install.ForeColor = Accent;
+        bool latest = installed && SameHash(versionStamp, mod.dllSha256);
+        string label = !installed ? "安装此MOD" : latest ? "已安装最新版" : "已安装旧版";
+        var install = Button(label, delegate { if (!latest) InstallCommunityMod(mod); });
+        install.Enabled = !communityInstalling && !catalogLoading;
+        install.BackColor = !installed ? Color.FromArgb(48, 79, 139)
+            : latest ? Color.FromArgb(27, 76, 54) : Color.FromArgb(89, 65, 22);
+        install.ForeColor = !installed ? Color.FromArgb(224, 235, 255)
+            : latest ? Color.FromArgb(159, 233, 184) : Color.FromArgb(255, 223, 146);
+        if (latest)
+        {
+            install.TabStop = false;
+            install.Cursor = Cursors.Default;
+            install.AccessibleDescription = "已安装目录中的当前版本。";
+        }
+        else if (installed) install.AccessibleDescription = "点击下载安装仓库版本。";
         install.FlatAppearance.BorderSize = 0;
         var source = Button("源码", delegate { System.Diagnostics.Process.Start(mod.sourceUrl); });
         source.FlatAppearance.BorderSize = 0;
         foreach (var item in new[] { install, source })
         {
-            item.Size = new Size(UiPixels(100), UiPixels(36));
+            item.Size = new Size(UiPixels(125), UiPixels(36));
             item.Margin = new Padding(0, 0, 0, UiPixels(4));
             actions.Controls.Add(item);
         }
@@ -367,5 +376,6 @@ partial class ModPanel
         finally { File.Delete(pending); }
     }
 }
+
 
 
