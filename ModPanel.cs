@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 partial class ModPanel : Form
 {
-    const int VersionNumber = 9;
+    const int VersionNumber = 10;
     const string HubName = "IFZ Mod Hub";
     const string Repository = "lkhr1722253349-maker/IFZ-ModPanel";
     const string ReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
@@ -82,7 +82,7 @@ partial class ModPanel : Form
             TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Silver };
         sidebar.Controls.Add(releaseButton); sidebar.Controls.Add(versionLabel);
         navigation[0] = Button("主页", ShowHome);
-        navigation[1] = Button("MOD", ShowMods);
+        navigation[1] = Button("MOD", ShowModPage);
         navigation[2] = Button("存档", ShowSaves);
         for (int index = navigation.Length - 1; index >= 0; index--)
         {
@@ -226,7 +226,7 @@ partial class ModPanel : Form
                 item.Height = UiPixels(53);
                 item.Padding = new Padding(UiPixels(22), 0, 0, 0);
             }
-            if (selectedPage == 1) ShowMods();
+            if (selectedPage == 1) ShowModPage();
             else if (selectedPage == 2) ShowSaves();
             else ShowHome();
         }
@@ -298,7 +298,9 @@ partial class ModPanel : Form
     void ShowMods()
     {
         SelectPage(1);
+        communitySelected = false;
         var rows = Rows("已安装 MOD");
+        AddModTabs(rows);
         if (!Directory.Exists(Plugins)) return;
         foreach (var path in Directory.EnumerateFiles(Plugins, "*", SearchOption.AllDirectories)
             .Where(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
@@ -683,6 +685,7 @@ partial class ModPanel : Form
         }
     }
 }
+
 
 
 
