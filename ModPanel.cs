@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 partial class ModPanel : Form
 {
-    const int VersionNumber = 2;
+    const int VersionNumber = 3;
     const string Repository = "lkhr1722253349-maker/IFZ-ModPanel";
     const string ReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
     static readonly string Root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
@@ -245,5 +245,6 @@ partial class ModPanel : Form
         rows.Controls.Add(row);
     }
 }
+
 
 
