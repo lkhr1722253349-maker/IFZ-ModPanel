@@ -1,0 +1,217 @@
+﻿using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+
+partial class ModPanel : Form
+{
+    const int VersionNumber = 1;
+    const string Repository = "lkhr1722253349-maker/IFZ-ModPanel";
+    const string ReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
+    static readonly string Root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+    static readonly string Plugins = Path.Combine(Root, @"BepInEx\plugins");
+    static readonly string Config = Path.Combine(Root, @"BepInEx\config\ling.ifz.buildinglimits.cfg");
+    static readonly string Saves = Path.GetFullPath(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        @"..\LocalLow\JutsuGames\Infection Free Zone\Saves"));
+    static readonly Color Surface = Color.FromArgb(22, 34, 39);
+    static readonly Color Rail = Color.FromArgb(30, 48, 53);
+    static readonly Color Accent = Color.FromArgb(114, 221, 194);
+    readonly Panel content = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
+    readonly Label updateStatus = new Label { Dock = DockStyle.Bottom, Height = 30, ForeColor = Color.Gainsboro, Padding = new Padding(14,0,0,0) };
+
+    [STAThread]
+    static void Main(string[] args)
+    {
+        if (args.Length == 4 && args[0] == "--replace") { ReplaceLauncher(args); return; }
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.Run(new ModPanel());
+    }
+
+    ModPanel()
+    {
+        Text = "MOD面板 · 无感染区";
+        ClientSize = new Size(900, 560);
+        MinimumSize = new Size(740, 455);
+        StartPosition = FormStartPosition.CenterScreen;
+        Font = new Font("Microsoft YaHei UI", 10);
+        ForeColor = Color.WhiteSmoke;
+        var side = new Panel { Dock = DockStyle.Left, Width = 172, BackColor = Rail };
+        var title = new Label { Dock = DockStyle.Top, Height = 82, Text = "MOD面板",
+            Font = new Font(Font.FontFamily, 16, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter };
+        var release = Button("GitHub Releases", delegate { Process.Start(ReleaseUrl); });
+        release.Dock = DockStyle.Bottom;
+        var version = new Label { Dock = DockStyle.Bottom, Height = 32, Text = VersionNumber.ToString(),
+            TextAlign = ContentAlignment.MiddleCenter, ForeColor = Accent };
+        side.Controls.Add(release); side.Controls.Add(version);
+        foreach (var item in new[] { Button("存档", ShowSaves), Button("MOD", ShowMods), Button("主页", ShowHome) })
+        { item.Dock = DockStyle.Top; side.Controls.Add(item); }
+        side.Controls.Add(title);
+        Controls.Add(content); Controls.Add(updateStatus); Controls.Add(side);
+        updateStatus.BackColor = Surface;
+        ShowHome();
+        Shown += async delegate { await CheckUpdates(); };
+    }
+
+    Button Button(string text, Action click)
+    {
+        var button = new Button { Text = text, Height = 46, Width = 135, FlatStyle = FlatStyle.Flat,
+            BackColor = Rail, ForeColor = Color.WhiteSmoke, Cursor = Cursors.Hand };
+        button.FlatAppearance.BorderSize = 0;
+        button.Click += delegate { RunAction(click); };
+        return button;
+    }
+
+    void RunAction(Action action)
+    {
+        try { action(); }
+        catch (Exception error) { MessageBox.Show(this, error.Message, "操作失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+
+    void ShowHome()
+    {
+        foreach (var old in content.Controls.Cast<Control>().ToArray()) old.Dispose();
+        var center = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1 };
+        var play = Button("启动游戏", delegate { Process.Start("steam://rungameid/1465460"); });
+        play.Anchor = AnchorStyles.None;
+        play.Size = new Size(230, 58);
+        play.BackColor = Accent;
+        play.ForeColor = Surface;
+        center.Controls.Add(play, 0, 0);
+        content.Controls.Add(center);
+    }
+
+    bool GameRunning()
+    {
+        var games = Process.GetProcessesByName("Infection Free Zone");
+        foreach (var game in games) game.Dispose();
+        return games.Length != 0;
+    }
+
+    void RequireClosed()
+    {
+        if (GameRunning()) throw new InvalidOperationException("请退出游戏后再修改 MOD。");
+    }
+
+    void SetEnabled(string path, bool enabled)
+    {
+        RequireClosed();
+        var normal = path.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)
+            ? path.Substring(0, path.Length - ".disabled".Length) : path;
+        File.Move(enabled ? normal + ".disabled" : normal, enabled ? normal : normal + ".disabled");
+    }
+
+    void ShowMods()
+    {
+        var rows = Rows("已安装 MOD");
+        if (!Directory.Exists(Plugins)) return;
+        foreach (var path in Directory.EnumerateFiles(Plugins, "*", SearchOption.AllDirectories)
+            .Where(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
+                        p.EndsWith(".dll.disabled", StringComparison.OrdinalIgnoreCase)).OrderBy(p => p))
+        {
+            string name = Path.GetFileName(path);
+            bool enabled = name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+            bool flat = name.StartsWith("IFZFlatTerrain.dll", StringComparison.OrdinalIgnoreCase);
+            bool limits = name.StartsWith("IFZBuildingLimits.dll", StringComparison.OrdinalIgnoreCase);
+            string label = flat ? "关闭地形高低起伏" : limits ? "建筑限制补丁" : name.Replace(".dll.disabled", "").Replace(".dll", "");
+            string version;
+            try { version = AssemblyName.GetAssemblyName(path).Version.ToString(); }
+            catch { version = ""; }
+            string details = (new FileInfo(path).Length / 1024.0).ToString("0.0") + " KB";
+            if (version.Length != 0) details += "   " + version;
+            Row(rows, label, details, enabled ? "已启用" : "已停用", delegate {
+                SetEnabled(path, !enabled); ShowMods();
+            }, delegate {
+                RequireClosed();
+                if (MessageBox.Show(this, "卸载 " + label + "？", "卸载 MOD", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+                File.Delete(path);
+                if (limits) File.Delete(Config);
+                ShowMods();
+            }, enabled);
+            if (limits)
+            {
+                AddSwitch(rows, "解除自建建筑占地面积上限", "Construction", "RemoveFootprintCap", enabled);
+                AddSwitch(rows, "放宽房屋分割限制", "Splitting", "AllowSmallOrComplexParts", enabled);
+            }
+        }
+    }
+
+    void AddSwitch(TableLayoutPanel rows, string label, string section, string key, bool pluginEnabled)
+    {
+        string current = File.Exists(Config) ? File.ReadAllText(Config) : "";
+        var pattern = new Regex(@"(?im)^([ \t]*" + key + @"[ \t]*=[ \t]*)(true|false)[ \t]*$");
+        var found = pattern.Match(current.Replace("\r", ""));
+        bool enabled = !found.Success || bool.Parse(found.Groups[2].Value);
+        Row(rows, "    " + label, "", enabled && pluginEnabled ? "已启用" : "已停用", delegate {
+            RequireClosed();
+            if (!pluginEnabled) throw new InvalidOperationException("请先启用建筑限制补丁。");
+            current = File.Exists(Config) ? File.ReadAllText(Config).Replace("\r", "") : "";
+            string next = enabled ? "false" : "true";
+            if (pattern.IsMatch(current)) current = pattern.Replace(current, "${1}" + next);
+            else {
+                var heading = new Regex(@"(?m)^\[" + section + @"\][ \t]*$");
+                current = heading.IsMatch(current) ? heading.Replace(current, "$0\n" + key + " = " + next, 1)
+                    : current.TrimEnd() + "\n\n[" + section + "]\n" + key + " = " + next + "\n";
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(Config));
+            string temp = Config + "." + Guid.NewGuid().ToString("N");
+            try {
+                File.WriteAllText(temp, current);
+                if (File.Exists(Config)) File.Replace(temp, Config, null); else File.Move(temp, Config);
+            } finally { File.Delete(temp); }
+            ShowMods();
+        }, null, enabled && pluginEnabled);
+    }
+    void ShowSaves()
+    {
+        var rows = Rows("本机存档");
+        if (!Directory.Exists(Saves)) { Row(rows, "尚未找到本机存档", "", "", null, null, false); return; }
+        Row(rows, "存档目录", "", "打开", delegate { Process.Start(Saves); }, null, false);
+        foreach (var item in new DirectoryInfo(Saves).EnumerateDirectories()
+            .Where(d => File.Exists(Path.Combine(d.FullName, "info.json"))).OrderByDescending(d => d.LastWriteTime))
+            Row(rows, item.Name, item.LastWriteTime.ToString("yyyy-MM-dd HH:mm"), "打开",
+                delegate { Process.Start(item.FullName); }, null, false);
+    }
+
+    TableLayoutPanel Rows(string title)
+    {
+        foreach (var old in content.Controls.Cast<Control>().ToArray()) old.Dispose();
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(23,0,23,18) };
+        var rows = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
+        rows.Controls.Add(new Label { Text = title, Height = 70, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font(Font.FontFamily, 19, FontStyle.Bold), ForeColor = Accent });
+        scroll.Controls.Add(rows);
+        content.Controls.Add(scroll);
+        return rows;
+    }
+
+    void Row(TableLayoutPanel rows, string name, string detail, string action, Action click, Action remove, bool enabled)
+    {
+        var row = new TableLayoutPanel { ColumnCount = 4, Dock = DockStyle.Top, Height = 54,
+            Margin = new Padding(0,0,0,5), BackColor = Rail };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 147));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 67));
+        row.Controls.Add(new Label { Text = name, AutoEllipsis = true, Dock = DockStyle.Fill,
+            Padding = new Padding(12,0,0,0), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        row.Controls.Add(new Label { Text = detail, AutoEllipsis = true, Dock = DockStyle.Fill,
+            ForeColor = Color.LightGray, TextAlign = ContentAlignment.MiddleLeft }, 1, 0);
+        if (click != null)
+        {
+            var state = Button(action, click);
+            state.Dock = DockStyle.Fill;
+            state.BackColor = enabled ? Accent : Color.FromArgb(50,68,73);
+            if (enabled) state.ForeColor = Surface;
+            row.Controls.Add(state, 2, 0);
+        }
+        if (remove != null) { var delete = Button("卸载", remove); delete.Dock = DockStyle.Fill; row.Controls.Add(delete, 3, 0); }
+        rows.Controls.Add(row);
+    }
+}
+
