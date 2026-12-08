@@ -11,7 +11,8 @@ using System.Windows.Forms;
 
 partial class ModPanel : Form
 {
-    const int VersionNumber = 6;
+    const int VersionNumber = 7;
+    const string HubName = "IFZ Mod Hub";
     const string Repository = "lkhr1722253349-maker/IFZ-ModPanel";
     const string ReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
     static readonly string Root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
@@ -44,17 +45,17 @@ partial class ModPanel : Form
 
     ModPanel()
     {
-        Text = "MOD面板 · 无感染区";
+        Text = HubName + " · 无感染区";
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(1000, 618);
-        MinimumSize = new Size(740, 455);
+        MinimumSize = new Size(790, 455);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Microsoft YaHei UI", 10);
         BackColor = Surface;
         ForeColor = Color.FromArgb(233, 234, 241);
-        var side = new Panel { Dock = DockStyle.Left, Width = 192, BackColor = Rail, Padding = new Padding(12, 0, 12, 10) };
-        var title = new Label { Dock = DockStyle.Top, Height = 91, Text = "MOD面板",
+        var side = new Panel { Dock = DockStyle.Left, Width = 208, BackColor = Rail, Padding = new Padding(12, 0, 12, 10) };
+        var title = new SidebarTitle { Dock = DockStyle.Top, Height = 91, Text = HubName,
             Font = new Font(new FontFamily("Microsoft YaHei UI Light"), 17, FontStyle.Regular), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(13,0,0,0) };
         var release = Button("GitHub Releases", delegate { Process.Start(ReleaseUrl); });
         release.Dock = DockStyle.Bottom;
@@ -391,6 +392,18 @@ partial class ModPanel : Form
         return path;
     }
 
+    sealed class SidebarTitle : Label
+    {
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            var line = new Rectangle(Padding.Left, 0,
+                Math.Max(0, Width - Padding.Horizontal), Height);
+            TextRenderer.DrawText(args.Graphics, Text, Font, line, ForeColor,
+                TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        }
+    }
+
     sealed class MaterialRow : TableLayoutPanel
     {
         public Color Fill { get; set; }
@@ -480,4 +493,6 @@ partial class ModPanel : Form
         }
     }
 }
+
+
 
