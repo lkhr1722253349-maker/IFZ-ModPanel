@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 partial class ModPanel : Form
 {
-    const int VersionNumber = 4;
+    const int VersionNumber = 5;
     const string Repository = "lkhr1722253349-maker/IFZ-ModPanel";
     const string ReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
     static readonly string Root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
@@ -25,6 +25,8 @@ partial class ModPanel : Form
     static readonly Color Yellow = Color.FromArgb(245, 206, 104);
     static readonly Color Red = Color.FromArgb(255, 132, 133);
     Button pendingSaveDelete;
+    Button gameButton;
+    readonly Timer gameMonitor = new Timer { Interval = 600 };
     readonly Button[] navigation = new Button[3];
     readonly Panel content = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
     readonly Label updateStatus = new Label { Dock = DockStyle.Bottom, Height = 30, ForeColor = Yellow, Padding = new Padding(14,0,0,0) };
@@ -41,14 +43,16 @@ partial class ModPanel : Form
     ModPanel()
     {
         Text = "MOD面板 · 无感染区";
-        ClientSize = new Size(900, 560);
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(920, 580);
         MinimumSize = new Size(740, 455);
         StartPosition = FormStartPosition.CenterScreen;
-        Font = new Font("Microsoft YaHei UI Light", 10);
+        Font = new Font("Microsoft YaHei UI", 11);
         ForeColor = Color.WhiteSmoke;
         var side = new Panel { Dock = DockStyle.Left, Width = 172, BackColor = Rail };
         var title = new Label { Dock = DockStyle.Top, Height = 82, Text = "MOD面板",
-            Font = new Font(Font.FontFamily, 15, FontStyle.Regular), TextAlign = ContentAlignment.MiddleCenter };
+            Font = new Font(new FontFamily("Microsoft YaHei UI Light"), 16, FontStyle.Regular), TextAlign = ContentAlignment.MiddleCenter };
         var release = Button("GitHub Releases", delegate { Process.Start(ReleaseUrl); });
         release.Dock = DockStyle.Bottom;
         release.ForeColor = Accent;
@@ -70,7 +74,12 @@ partial class ModPanel : Form
         Controls.Add(content); Controls.Add(updateStatus); Controls.Add(side);
         updateStatus.BackColor = Surface;
         ShowHome();
-        Shown += async delegate { await CheckUpdates(); };
+        gameMonitor.Tick += delegate { RefreshGameButton(); };
+        Shown += async delegate {
+            gameMonitor.Start();
+            await CheckUpdates();
+        };
+        Disposed += delegate { gameMonitor.Dispose(); };
     }
 
     Button Button(string text, Action click)
@@ -99,9 +108,9 @@ partial class ModPanel : Form
         {
             var item = navigation[index];
             item.ForeColor = index == selected ? Accent : Color.WhiteSmoke;
-            item.FlatAppearance.BorderSize = index == selected ? 1 : 0;
+            item.FlatAppearance.BorderSize = 0;
             item.FlatAppearance.BorderColor = Accent;
-            item.BackColor = index == selected ? Color.FromArgb(29, 36, 50) : Rail;
+            item.BackColor = index == selected ? Color.FromArgb(39, 52, 76) : Rail;
         }
     }
 
@@ -110,13 +119,52 @@ partial class ModPanel : Form
         SelectPage(0);
         foreach (var old in content.Controls.Cast<Control>().ToArray()) old.Dispose();
         var center = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1 };
-        var play = Button("启动游戏", delegate { Process.Start("steam://rungameid/1465460"); });
-        play.Anchor = AnchorStyles.None;
-        play.Size = new Size(230, 58);
-        play.FlatAppearance.BorderColor = Accent;
-        play.ForeColor = Accent;
-        center.Controls.Add(play, 0, 0);
+        gameButton = Button("启动游戏", ToggleGame);
+        gameButton.Anchor = AnchorStyles.None;
+        gameButton.Size = new Size(UiPixels(224), UiPixels(54));
+        gameButton.FlatAppearance.BorderSize = 0;
+        center.Controls.Add(gameButton, 0, 0);
         content.Controls.Add(center);
+        RefreshGameButton();
+    }
+
+    int UiPixels(int logicalPixels)
+    {
+        return (logicalPixels * DeviceDpi + 48) / 96;
+    }
+
+    void RefreshGameButton()
+    {
+        if (gameButton == null || gameButton.IsDisposed) return;
+        bool running = GameRunning();
+        gameButton.Text = running ? "停止运行" : "启动游戏";
+        gameButton.BackColor = running ? Color.FromArgb(84, 38, 44) : Color.FromArgb(174, 198, 255);
+        gameButton.ForeColor = running ? Color.FromArgb(255, 204, 206) : Color.FromArgb(18, 38, 75);
+        gameButton.FlatAppearance.MouseOverBackColor = running
+            ? Color.FromArgb(105, 48, 55) : Color.FromArgb(197, 215, 255);
+    }
+
+    void ToggleGame()
+    {
+        var games = Process.GetProcessesByName("Infection Free Zone");
+        try
+        {
+            if (games.Length == 0)
+            {
+                Process.Start("steam://rungameid/1465460");
+                return;
+            }
+            bool requested = false;
+            foreach (var game in games)
+                if (!game.HasExited && game.CloseMainWindow()) requested = true;
+            if (!requested && GameRunning())
+                throw new InvalidOperationException("游戏窗口目前无法关闭，请在游戏内退出。");
+        }
+        finally
+        {
+            foreach (var game in games) game.Dispose();
+            RefreshGameButton();
+        }
     }
 
     bool GameRunning()
@@ -237,7 +285,7 @@ partial class ModPanel : Form
         SelectPage(2);
         var rows = Rows("本机存档");
         if (!Directory.Exists(Saves)) { Row(rows, "尚未找到本机存档", "", "", null, null, false); return; }
-        Row(rows, "存档目录", "", "打开", delegate { Process.Start(Saves); }, null, false);
+        AddSaveDirectory(rows);
         foreach (var item in new DirectoryInfo(Saves).EnumerateDirectories()
             .Where(d => File.Exists(Path.Combine(d.FullName, "info.json"))).OrderByDescending(d => d.LastWriteTime))
             Row(rows, item.Name, item.LastWriteTime.ToString("yyyy-MM-dd HH:mm"), "打开",
@@ -252,13 +300,35 @@ partial class ModPanel : Form
                 }, false, true);
     }
 
+    void AddSaveDirectory(TableLayoutPanel rows)
+    {
+        var folder = new TableLayoutPanel {
+            ColumnCount = 2, Dock = DockStyle.Top, Height = UiPixels(40),
+            Margin = new Padding(0, 0, 0, UiPixels(8)), BackColor = Rail
+        };
+        folder.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        folder.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(87)));
+        var address = new TextBox {
+            Text = Saves, ReadOnly = true, BorderStyle = BorderStyle.None,
+            AccessibleName = "存档目录地址", BackColor = Rail, ForeColor = Color.Gainsboro,
+            Font = new Font(Font.FontFamily, 10F), Margin = new Padding(UiPixels(12), 0, UiPixels(6), 0),
+            Anchor = AnchorStyles.Left | AnchorStyles.Right
+        };
+        address.MouseDown += delegate { ResetSaveDelete(); };
+        var open = Button("打开", delegate { Process.Start(Saves); });
+        open.Dock = DockStyle.Fill;
+        folder.Controls.Add(address, 0, 0);
+        folder.Controls.Add(open, 1, 0);
+        rows.Controls.Add(folder);
+    }
+
     TableLayoutPanel Rows(string title)
     {
         foreach (var old in content.Controls.Cast<Control>().ToArray()) old.Dispose();
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(23,0,23,18) };
         var rows = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
-        rows.Controls.Add(new Label { Text = title, Height = 70, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font(Font.FontFamily, 18, FontStyle.Regular), ForeColor = Accent });
+        rows.Controls.Add(new Label { Text = title, Height = UiPixels(76), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font(new FontFamily("Microsoft YaHei UI Light"), 20, FontStyle.Regular), ForeColor = Accent });
         scroll.Controls.Add(rows);
         content.Controls.Add(scroll);
         return rows;
@@ -266,12 +336,12 @@ partial class ModPanel : Form
 
     void Row(TableLayoutPanel rows, string name, string detail, string action, Action click, Action remove, bool enabled, bool saveDelete = false)
     {
-        var row = new TableLayoutPanel { ColumnCount = 4, Dock = DockStyle.Top, Height = 54,
+        var row = new TableLayoutPanel { ColumnCount = 4, Dock = DockStyle.Top, Height = UiPixels(58),
             Margin = new Padding(0,0,0,5), BackColor = Rail };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 147));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 85));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(151)));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(87)));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(93)));
         row.Controls.Add(new Label { Text = name, AutoEllipsis = true, Dock = DockStyle.Fill,
             Padding = new Padding(12,0,0,0), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
         row.Controls.Add(new Label { Text = detail, AutoEllipsis = true, Dock = DockStyle.Fill,
@@ -288,6 +358,8 @@ partial class ModPanel : Form
         rows.Controls.Add(row);
     }
 }
+
+
 
 
 
