@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -9,7 +11,7 @@ using System.Windows.Forms;
 
 partial class ModPanel : Form
 {
-    const int VersionNumber = 5;
+    const int VersionNumber = 6;
     const string Repository = "lkhr1722253349-maker/IFZ-ModPanel";
     const string ReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
     static readonly string Root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
@@ -18,10 +20,10 @@ partial class ModPanel : Form
     static readonly string Saves = Path.GetFullPath(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         @"..\LocalLow\JutsuGames\Infection Free Zone\Saves"));
-    static readonly Color Surface = Color.FromArgb(27, 27, 28);
-    static readonly Color Rail = Color.FromArgb(34, 34, 37);
-    static readonly Color Accent = Color.FromArgb(112, 159, 255);
-    static readonly Color Border = Color.FromArgb(68, 68, 76);
+    static readonly Color Surface = Color.FromArgb(19, 20, 24);
+    static readonly Color Rail = Color.FromArgb(30, 32, 38);
+    static readonly Color Accent = Color.FromArgb(181, 204, 255);
+    static readonly Color Border = Color.FromArgb(103, 110, 126);
     static readonly Color Yellow = Color.FromArgb(245, 206, 104);
     static readonly Color Red = Color.FromArgb(255, 132, 133);
     Button pendingSaveDelete;
@@ -45,17 +47,19 @@ partial class ModPanel : Form
         Text = "MOD面板 · 无感染区";
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(920, 580);
+        ClientSize = new Size(1000, 618);
         MinimumSize = new Size(740, 455);
         StartPosition = FormStartPosition.CenterScreen;
-        Font = new Font("Microsoft YaHei UI", 11);
-        ForeColor = Color.WhiteSmoke;
-        var side = new Panel { Dock = DockStyle.Left, Width = 172, BackColor = Rail };
-        var title = new Label { Dock = DockStyle.Top, Height = 82, Text = "MOD面板",
-            Font = new Font(new FontFamily("Microsoft YaHei UI Light"), 16, FontStyle.Regular), TextAlign = ContentAlignment.MiddleCenter };
+        Font = new Font("Microsoft YaHei UI", 10);
+        BackColor = Surface;
+        ForeColor = Color.FromArgb(233, 234, 241);
+        var side = new Panel { Dock = DockStyle.Left, Width = 192, BackColor = Rail, Padding = new Padding(12, 0, 12, 10) };
+        var title = new Label { Dock = DockStyle.Top, Height = 91, Text = "MOD面板",
+            Font = new Font(new FontFamily("Microsoft YaHei UI Light"), 17, FontStyle.Regular), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(13,0,0,0) };
         var release = Button("GitHub Releases", delegate { Process.Start(ReleaseUrl); });
         release.Dock = DockStyle.Bottom;
         release.ForeColor = Accent;
+        release.FlatAppearance.BorderSize = 0;
         var version = new Label { Dock = DockStyle.Bottom, Height = 32, Text = VersionNumber.ToString(),
             TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Silver };
         side.Controls.Add(release); side.Controls.Add(version);
@@ -67,6 +71,7 @@ partial class ModPanel : Form
             var item = navigation[index];
             item.Dock = DockStyle.Top;
             item.TextAlign = ContentAlignment.MiddleLeft;
+            item.Height = 54;
             item.Padding = new Padding(21, 0, 0, 0);
             side.Controls.Add(item);
         }
@@ -84,7 +89,7 @@ partial class ModPanel : Form
 
     Button Button(string text, Action click)
     {
-        var button = new Button { Text = text, Height = 46, Width = 135, FlatStyle = FlatStyle.Flat,
+        var button = new MaterialButton { Text = text, Height = 46, Width = 135, FlatStyle = FlatStyle.Flat,
             BackColor = Rail, ForeColor = Color.WhiteSmoke, Cursor = Cursors.Hand };
         button.FlatAppearance.BorderSize = 1;
         button.FlatAppearance.BorderColor = Border;
@@ -110,7 +115,7 @@ partial class ModPanel : Form
             item.ForeColor = index == selected ? Accent : Color.WhiteSmoke;
             item.FlatAppearance.BorderSize = 0;
             item.FlatAppearance.BorderColor = Accent;
-            item.BackColor = index == selected ? Color.FromArgb(39, 52, 76) : Rail;
+            item.BackColor = index == selected ? Color.FromArgb(53, 70, 109) : Rail;
         }
     }
 
@@ -121,7 +126,7 @@ partial class ModPanel : Form
         var center = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1 };
         gameButton = Button("启动游戏", ToggleGame);
         gameButton.Anchor = AnchorStyles.None;
-        gameButton.Size = new Size(UiPixels(224), UiPixels(54));
+        gameButton.Size = new Size(UiPixels(232), UiPixels(62));
         gameButton.FlatAppearance.BorderSize = 0;
         center.Controls.Add(gameButton, 0, 0);
         content.Controls.Add(center);
@@ -137,7 +142,9 @@ partial class ModPanel : Form
     {
         if (gameButton == null || gameButton.IsDisposed) return;
         bool running = GameRunning();
-        gameButton.Text = running ? "停止运行" : "启动游戏";
+        string label = running ? "停止运行" : "启动游戏";
+        if (gameButton.Text == label && gameButton.BackColor != Rail) return;
+        gameButton.Text = label;
         gameButton.BackColor = running ? Color.FromArgb(84, 38, 44) : Color.FromArgb(174, 198, 255);
         gameButton.ForeColor = running ? Color.FromArgb(255, 204, 206) : Color.FromArgb(18, 38, 75);
         gameButton.FlatAppearance.MouseOverBackColor = running
@@ -302,9 +309,9 @@ partial class ModPanel : Form
 
     void AddSaveDirectory(TableLayoutPanel rows)
     {
-        var folder = new TableLayoutPanel {
+        var folder = new MaterialRow {
             ColumnCount = 2, Dock = DockStyle.Top, Height = UiPixels(40),
-            Margin = new Padding(0, 0, 0, UiPixels(8)), BackColor = Rail
+            Margin = new Padding(0, 0, 0, UiPixels(10)), BackColor = Surface, Fill = Rail
         };
         folder.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         folder.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(87)));
@@ -317,6 +324,8 @@ partial class ModPanel : Form
         address.MouseDown += delegate { ResetSaveDelete(); };
         var open = Button("打开", delegate { Process.Start(Saves); });
         open.Dock = DockStyle.Fill;
+        open.FlatAppearance.BorderSize = 0;
+        open.ForeColor = Accent;
         folder.Controls.Add(address, 0, 0);
         folder.Controls.Add(open, 1, 0);
         rows.Controls.Add(folder);
@@ -325,10 +334,10 @@ partial class ModPanel : Form
     TableLayoutPanel Rows(string title)
     {
         foreach (var old in content.Controls.Cast<Control>().ToArray()) old.Dispose();
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(23,0,23,18) };
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(UiPixels(35), UiPixels(5), UiPixels(35), UiPixels(22)) };
         var rows = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
-        rows.Controls.Add(new Label { Text = title, Height = UiPixels(76), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font(new FontFamily("Microsoft YaHei UI Light"), 20, FontStyle.Regular), ForeColor = Accent });
+        rows.Controls.Add(new Label { Text = title, Height = UiPixels(88), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font(new FontFamily("Microsoft YaHei UI Light"), 25, FontStyle.Regular), ForeColor = ForeColor });
         scroll.Controls.Add(rows);
         content.Controls.Add(scroll);
         return rows;
@@ -336,31 +345,139 @@ partial class ModPanel : Form
 
     void Row(TableLayoutPanel rows, string name, string detail, string action, Action click, Action remove, bool enabled, bool saveDelete = false)
     {
-        var row = new TableLayoutPanel { ColumnCount = 4, Dock = DockStyle.Top, Height = UiPixels(58),
-            Margin = new Padding(0,0,0,5), BackColor = Rail };
+        var row = new MaterialRow { ColumnCount = 4, Dock = DockStyle.Top, Height = UiPixels(60), Padding = new Padding(UiPixels(9), 0, UiPixels(3), 0),
+            Margin = new Padding(0,0,0,UiPixels(5)), BackColor = Surface, Fill = Rail };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(151)));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(87)));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(93)));
-        row.Controls.Add(new Label { Text = name, AutoEllipsis = true, Dock = DockStyle.Fill,
-            Padding = new Padding(12,0,0,0), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-        row.Controls.Add(new Label { Text = detail, AutoEllipsis = true, Dock = DockStyle.Fill,
+        row.Controls.Add(new Label { Text = name, AutoEllipsis = true, Dock = DockStyle.Fill, BackColor = Rail, Margin = new Padding(0, 3, 0, 3),
+            Padding = new Padding(UiPixels(16),0,0,0), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        row.Controls.Add(new Label { Text = detail, AutoEllipsis = true, Dock = DockStyle.Fill, BackColor = Rail, Margin = new Padding(0, 3, 0, 3),
             ForeColor = Color.LightGray, TextAlign = ContentAlignment.MiddleLeft }, 1, 0);
         if (click != null)
         {
             var state = Button(action, click);
             state.Dock = DockStyle.Fill;
-            state.BackColor = enabled ? Color.FromArgb(29, 36, 50) : Surface;
-            if (enabled) { state.ForeColor = Accent; state.FlatAppearance.BorderColor = Accent; }
+            state.Margin = new Padding(4, UiPixels(11), 4, UiPixels(11));
+            state.BackColor = enabled ? Color.FromArgb(47, 63, 97) : Rail;
+            if (enabled) { state.ForeColor = Accent; state.FlatAppearance.BorderSize = 0; }
             row.Controls.Add(state, 2, 0);
         }
-        if (remove != null) { var delete = saveDelete ? SaveDeleteButton(remove) : Button("卸载", remove); delete.Dock = DockStyle.Fill; delete.ForeColor = Red; row.Controls.Add(delete, 3, 0); }
+        if (remove != null) { var delete = saveDelete ? SaveDeleteButton(remove) : Button("卸载", remove); delete.Dock = DockStyle.Fill; delete.Margin = new Padding(4, UiPixels(11), UiPixels(10), UiPixels(11)); delete.ForeColor = Red; row.Controls.Add(delete, 3, 0); }
         rows.Controls.Add(row);
     }
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    protected override void OnHandleCreated(EventArgs args)
+    {
+        base.OnHandleCreated(args);
+        int dark = 1;
+        DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+    }
+
+    static GraphicsPath Rounded(Rectangle bounds, int radius)
+    {
+        var path = new GraphicsPath();
+        int diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+        if (diameter <= 1) { path.AddRectangle(bounds); return path; }
+        path.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
+        path.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
+        path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+        path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    sealed class MaterialRow : TableLayoutPanel
+    {
+        public Color Fill { get; set; }
+        protected override void OnPaintBackground(PaintEventArgs args)
+        {
+            base.OnPaintBackground(args);
+            if (Width < 2 || Height < 2) return;
+            args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var shape = Rounded(ClientRectangle, (int)(14 * args.Graphics.DpiX / 96F)))
+            using (var brush = new SolidBrush(Fill))
+                args.Graphics.FillPath(brush, shape);
+        }
+    }
+
+    sealed class MaterialButton : Button
+    {
+        bool hovered;
+        protected override void OnMouseEnter(EventArgs args)
+        {
+            base.OnMouseEnter(args);
+            hovered = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs args)
+        {
+            base.OnMouseLeave(args);
+            hovered = false;
+            Invalidate();
+        }
+
+        string Icon()
+        {
+            switch (Text)
+            {
+                case "主页": return "\uE80F";
+                case "MOD": return "\uE71D";
+                case "存档": return "\uE8B7";
+                case "启动游戏": return "\uE768";
+                case "停止运行": return "\uE71A";
+                default: return "";
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            var graphics = args.Graphics;
+            graphics.Clear(Parent is MaterialRow ? ((MaterialRow)Parent).Fill : Parent == null ? Surface : Parent.BackColor);
+            if (Width < 4 || Height < 4) return;
+            float scale = graphics.DpiX / 96F;
+            int gap = (int)(7 * scale);
+            int iconWidth = (int)(19 * scale);
+            var bounds = new Rectangle(1, 1, Width - 3, Height - 3);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var shape = Rounded(bounds, Height / 2))
+            using (var fill = new SolidBrush(BackColor))
+            {
+                graphics.FillPath(fill, shape);
+                if (hovered || Focused && ShowFocusCues)
+                    using (var highlight = new SolidBrush(Color.FromArgb(20, ForeColor)))
+                        graphics.FillPath(highlight, shape);
+                if (FlatAppearance.BorderSize > 0 || Focused && ShowFocusCues)
+                    using (var outline = new Pen(Focused && ShowFocusCues ? Accent : FlatAppearance.BorderColor))
+                        graphics.DrawPath(outline, shape);
+            }
+
+            var flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
+                        TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+            string icon = Icon();
+            if (icon.Length == 0 && TextAlign != ContentAlignment.MiddleLeft)
+            {
+                TextRenderer.DrawText(graphics, Text, Font, Rectangle.Inflate(bounds, -gap, 0),
+                    Enabled ? ForeColor : Color.Gray, flags | TextFormatFlags.HorizontalCenter);
+                return;
+            }
+            int textWidth = TextRenderer.MeasureText(graphics, Text, Font, new Size(10000, Height), flags).Width;
+            int left = TextAlign == ContentAlignment.MiddleLeft ? Padding.Left
+                : Math.Max(gap, (Width - textWidth - (icon.Length == 0 ? 0 : iconWidth + gap)) / 2);
+            if (icon.Length != 0)
+            {
+                using (var iconFont = new Font("Segoe MDL2 Assets", 11F))
+                    TextRenderer.DrawText(graphics, icon, iconFont, new Rectangle(left, 0, iconWidth, Height), ForeColor, flags);
+                left += iconWidth + gap;
+            }
+            TextRenderer.DrawText(graphics, Text, Font, new Rectangle(left, 0, Math.Max(0, Width - left - gap), Height),
+                Enabled ? ForeColor : Color.Gray, flags);
+        }
+    }
 }
-
-
-
-
-
 
