@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -11,7 +12,7 @@ using System.Windows.Forms;
 
 partial class ModPanel : Form
 {
-    const int VersionNumber = 8;
+    const int VersionNumber = 9;
     const string HubName = "IFZ Mod Hub";
     const string Repository = "lkhr1722253349-maker/IFZ-ModPanel";
     const string ReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
@@ -34,15 +35,18 @@ partial class ModPanel : Form
     Label sidebarTitle;
     Label versionLabel;
     Button releaseButton;
+    readonly Dictionary<string, Font> uiFonts = new Dictionary<string, Font>();
     Font bodyFont;
     Font headingFont;
     Font brandFont;
     Font supportingFont;
     double uiScale = 1;
     int selectedPage;
+    bool buildingOptionsExpanded;
     Button pendingSaveDelete;
     Button gameButton;
-    readonly Timer gameMonitor = new Timer { Interval = 600 };
+    readonly Timer gameMonitor = new Timer { Interval = 1000 };
+    readonly Timer resizeTimer = new Timer { Interval = 110 };
     readonly Button[] navigation = new Button[3];
     readonly Panel content = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
     readonly Label updateStatus = new Label { Dock = DockStyle.Bottom, Height = 30, ForeColor = Yellow, Padding = new Padding(14,0,0,0) };
@@ -94,13 +98,28 @@ partial class ModPanel : Form
         Controls.Add(canvas);
         updateStatus.BackColor = Surface;
         UpdateCanvas(true);
-        Resize += delegate { UpdateCanvas(false); };
+        Resize += delegate {
+            resizeTimer.Stop();
+            resizeTimer.Start();
+        };
+        resizeTimer.Tick += delegate {
+            resizeTimer.Stop();
+            RunAction(delegate { UpdateCanvas(false); });
+        };
+        ResizeEnd += delegate {
+            resizeTimer.Stop();
+            RunAction(delegate { UpdateCanvas(false); });
+        };
         gameMonitor.Tick += delegate { RefreshGameButton(); };
         Shown += async delegate {
             gameMonitor.Start();
             await CheckUpdates();
         };
-        Disposed += delegate { gameMonitor.Dispose(); DisposeUiFonts(); };
+        Disposed += delegate {
+            resizeTimer.Dispose();
+            gameMonitor.Dispose();
+            foreach (var font in uiFonts.Values) font.Dispose();
+        };
     }
 
     Button Button(string text, Action click)
@@ -158,10 +177,17 @@ partial class ModPanel : Form
         return (int)Math.Round(logicalPixels * uiScale);
     }
 
-    void DisposeUiFonts()
+    Font UiFont(string family, int pixels)
     {
-        foreach (var font in new[] { bodyFont, headingFont, brandFont, supportingFont })
-            if (font != null) font.Dispose();
+        int size = Math.Max(1, UiPixels(pixels));
+        string key = family + "/" + size;
+        Font font;
+        if (!uiFonts.TryGetValue(key, out font))
+        {
+            font = new Font(family, size, GraphicsUnit.Pixel);
+            uiFonts.Add(key, font);
+        }
+        return font;
     }
 
     void UpdateCanvas(bool force)
@@ -181,11 +207,10 @@ partial class ModPanel : Form
         try
         {
             ResetSaveDelete();
-            var oldFonts = new[] { bodyFont, headingFont, brandFont, supportingFont };
-            bodyFont = new Font("Microsoft YaHei UI", UiPixels(14), GraphicsUnit.Pixel);
-            headingFont = new Font("Microsoft YaHei UI Light", UiPixels(32), GraphicsUnit.Pixel);
-            brandFont = new Font("Segoe UI", UiPixels(23), GraphicsUnit.Pixel);
-            supportingFont = new Font("Microsoft YaHei UI", UiPixels(13), GraphicsUnit.Pixel);
+            bodyFont = UiFont("Microsoft YaHei UI", 14);
+            headingFont = UiFont("Microsoft YaHei UI Light", 32);
+            brandFont = UiFont("Segoe UI", 23);
+            supportingFont = UiFont("Microsoft YaHei UI", 13);
             canvas.Font = bodyFont;
             sidebar.Width = UiPixels(218);
             sidebar.Padding = new Padding(UiPixels(13), 0, UiPixels(13), UiPixels(10));
@@ -204,8 +229,6 @@ partial class ModPanel : Form
             if (selectedPage == 1) ShowMods();
             else if (selectedPage == 2) ShowSaves();
             else ShowHome();
-            foreach (var font in oldFonts)
-                if (font != null) font.Dispose();
         }
         finally
         {
@@ -218,7 +241,7 @@ partial class ModPanel : Form
 
     void RefreshGameButton()
     {
-        if (gameButton == null || gameButton.IsDisposed) return;
+        if (selectedPage != 0 || WindowState == FormWindowState.Minimized || gameButton == null || gameButton.IsDisposed) return;
         bool running = GameRunning();
         string label = running ? "停止运行" : "启动游戏";
         if (gameButton.Text == label && gameButton.BackColor != Rail) return;
@@ -291,30 +314,57 @@ partial class ModPanel : Form
             catch { version = ""; }
             string details = (new FileInfo(path).Length / 1024.0).ToString("0.0") + " KB";
             if (version.Length != 0) details += "   " + version;
+            MaterialButton disclosure = null;
+            Control areaOption = null;
+            Control splitOption = null;
+            if (limits)
+            {
+                disclosure = (MaterialButton)Button(">", delegate {
+                    buildingOptionsExpanded = !buildingOptionsExpanded;
+                    areaOption.Visible = buildingOptionsExpanded;
+                    splitOption.Visible = buildingOptionsExpanded;
+                    UpdateDisclosure(disclosure, buildingOptionsExpanded);
+                });
+                disclosure.FlatAppearance.BorderSize = 0;
+                UpdateDisclosure(disclosure, buildingOptionsExpanded);
+            }
             Row(rows, label, details, enabled ? "已启用" : "已停用", delegate {
                 SetEnabled(path, !enabled); ShowMods();
             }, delegate {
                 RequireClosed();
                 if (MessageBox.Show(this, "卸载 " + label + "？", "卸载 MOD", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
                 File.Delete(path);
-                if (limits) File.Delete(Config);
+                if (limits)
+                {
+                    File.Delete(Config);
+                    buildingOptionsExpanded = false;
+                }
                 ShowMods();
-            }, enabled);
+            }, enabled, leading: disclosure, reserveLeading: true);
             if (limits)
             {
-                AddSwitch(rows, "解除自建建筑占地面积上限", "Construction", "RemoveFootprintCap", enabled);
-                AddSwitch(rows, "放宽房屋分割限制", "Splitting", "AllowSmallOrComplexParts", enabled);
+                areaOption = AddSwitch(rows, "解除自建建筑占地面积上限", "Construction", "RemoveFootprintCap", enabled);
+                splitOption = AddSwitch(rows, "放宽房屋分割限制", "Splitting", "AllowSmallOrComplexParts", enabled);
+                areaOption.Visible = buildingOptionsExpanded;
+                splitOption.Visible = buildingOptionsExpanded;
             }
         }
     }
 
-    void AddSwitch(TableLayoutPanel rows, string label, string section, string key, bool pluginEnabled)
+    static void UpdateDisclosure(MaterialButton button, bool expanded)
+    {
+        button.DisclosureExpanded = expanded;
+        button.AccessibleName = expanded ? "折叠建筑限制选项" : "展开建筑限制选项";
+        button.Invalidate();
+    }
+
+    Control AddSwitch(TableLayoutPanel rows, string label, string section, string key, bool pluginEnabled)
     {
         string current = File.Exists(Config) ? File.ReadAllText(Config) : "";
         var pattern = new Regex(@"(?im)^([ \t]*" + key + @"[ \t]*=[ \t]*)(true|false)[ \t]*$");
         var found = pattern.Match(current.Replace("\r", ""));
         bool enabled = !found.Success || bool.Parse(found.Groups[2].Value);
-        Row(rows, "    " + label, "", enabled && pluginEnabled ? "已启用" : "已停用", delegate {
+        return Row(rows, "    " + label, "", enabled && pluginEnabled ? "已启用" : "已停用", delegate {
             RequireClosed();
             if (!pluginEnabled) throw new InvalidOperationException("请先启用建筑限制补丁。");
             current = File.Exists(Config) ? File.ReadAllText(Config).Replace("\r", "") : "";
@@ -421,7 +471,7 @@ partial class ModPanel : Form
         return rows;
     }
 
-    void Row(TableLayoutPanel rows, string name, string detail, string action, Action click, Action remove, bool enabled, bool saveDelete = false)
+    Control Row(TableLayoutPanel rows, string name, string detail, string action, Action click, Action remove, bool enabled, bool saveDelete = false, Button leading = null, bool reserveLeading = false)
     {
         var row = new MaterialRow { ColumnCount = 4, Dock = DockStyle.Top, Height = UiPixels(60), Padding = new Padding(UiPixels(9), 0, UiPixels(3), 0),
             Margin = new Padding(0,0,0,UiPixels(5)), BackColor = Surface, Fill = Rail };
@@ -429,9 +479,26 @@ partial class ModPanel : Form
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(151)));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(87)));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(93)));
-        row.Controls.Add(new Label { Text = name, AutoEllipsis = true, Dock = DockStyle.Fill, BackColor = Rail, Margin = new Padding(0, UiPixels(3), 0, UiPixels(3)),
-            Padding = new Padding(UiPixels(16),0,0,0), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-        row.Controls.Add(new Label { Text = detail, AutoEllipsis = true, Dock = DockStyle.Fill, BackColor = Rail, Margin = new Padding(0, UiPixels(3), 0, UiPixels(3)),
+        var nameLabel = new Label { Text = name, AutoEllipsis = true, Dock = DockStyle.Fill, BackColor = Rail, Margin = new Padding(0, UiPixels(3), 0, UiPixels(3)),
+            Padding = new Padding(UiPixels(16),0,0,0), TextAlign = ContentAlignment.MiddleLeft };
+        if (reserveLeading)
+        {
+            var identity = new TableLayoutPanel { ColumnCount = 2, Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = Rail };
+            identity.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(39)));
+            identity.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            nameLabel.Padding = Padding.Empty;
+            if (leading != null)
+            {
+                leading.Anchor = AnchorStyles.None;
+                leading.Size = new Size(UiPixels(34), UiPixels(34));
+                leading.Margin = Padding.Empty;
+                identity.Controls.Add(leading, 0, 0);
+            }
+            identity.Controls.Add(nameLabel, 1, 0);
+            row.Controls.Add(identity, 0, 0);
+        }
+        else row.Controls.Add(nameLabel, 0, 0);
+        if (!string.IsNullOrEmpty(detail)) row.Controls.Add(new Label { Text = detail, AutoEllipsis = true, Dock = DockStyle.Fill, BackColor = Rail, Margin = new Padding(0, UiPixels(3), 0, UiPixels(3)),
             ForeColor = Color.LightGray, TextAlign = ContentAlignment.MiddleLeft }, 1, 0);
         if (click != null)
         {
@@ -444,6 +511,7 @@ partial class ModPanel : Form
         }
         if (remove != null) { var delete = saveDelete ? SaveDeleteButton(remove) : Button("卸载", remove); delete.Dock = DockStyle.Fill; delete.Margin = new Padding(4, UiPixels(11), UiPixels(10), UiPixels(11)); delete.ForeColor = Red; row.Controls.Add(delete, 3, 0); }
         rows.Controls.Add(row);
+        return row;
     }
 
     [DllImport("dwmapi.dll")]
@@ -527,6 +595,7 @@ partial class ModPanel : Form
     sealed class MaterialButton : Button
     {
         bool hovered;
+        public bool? DisclosureExpanded { get; set; }
         protected override void OnMouseEnter(EventArgs args)
         {
             base.OnMouseEnter(args);
@@ -576,6 +645,21 @@ partial class ModPanel : Form
                         graphics.DrawPath(outline, shape);
             }
 
+            if (DisclosureExpanded.HasValue)
+            {
+                var transform = graphics.Save();
+                graphics.TranslateTransform(Width / 2F, Height / 2F);
+                if (DisclosureExpanded.Value) graphics.RotateTransform(90);
+                using (var pen = new Pen(ForeColor, Math.Max(1.5F, 1.8F * scale)) {
+                    StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                    graphics.DrawLines(pen, new[] {
+                        new PointF(-3 * scale, -5 * scale), new PointF(2 * scale, 0),
+                        new PointF(-3 * scale, 5 * scale)
+                    });
+                graphics.Restore(transform);
+                return;
+            }
+
             var flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
                         TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
             string icon = Icon();
@@ -599,6 +683,8 @@ partial class ModPanel : Form
         }
     }
 }
+
+
 
 
 
