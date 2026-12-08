@@ -18,6 +18,7 @@ partial class ModPanel
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             using (var client = new WebClient())
             {
+                client.Encoding = System.Text.Encoding.UTF8;
                 client.Headers[HttpRequestHeader.UserAgent] = "IFZ-ModPanel";
                 string json = await client.DownloadStringTaskAsync(new Uri("https://api.github.com/repos/" + Repository + "/releases/latest"));
                 var release = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
@@ -26,7 +27,7 @@ partial class ModPanel
                     throw new InvalidDataException("Release 版本号无效。");
                 if (version <= VersionNumber) { updateStatus.Text = ""; return; }
                 string digest = null;
-                foreach (Dictionary<string, object> asset in (object[])release["assets"])
+                foreach (Dictionary<string, object> asset in (System.Collections.IEnumerable)release["assets"])
                     if ((string)asset["name"] == AssetName && asset.ContainsKey("digest")) digest = asset["digest"] as string;
                 if (digest == null || !System.Text.RegularExpressions.Regex.IsMatch(digest, @"^sha256:[a-fA-F0-9]{64}$"))
                     throw new InvalidDataException("Release 缺少 SHA-256 校验值。");
@@ -43,3 +44,4 @@ partial class ModPanel
         }
     }
 }
+
