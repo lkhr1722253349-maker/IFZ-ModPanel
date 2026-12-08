@@ -13,16 +13,38 @@ partial class ModPanel
             updateStatus.Text = "发现版本 " + version + "。退出游戏后重新打开面板即可更新。";
             return;
         }
-        string stage = Path.Combine(Path.GetTempPath(), "IFZ-ModPanel-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(stage);
-        File.WriteAllBytes(Path.Combine(stage, AssetName), data);
-        string helper = Path.Combine(stage, "Update.exe");
-        File.Copy(Application.ExecutablePath, helper);
+        string stage = NewHelperDirectory();
+        string next = Path.Combine(stage, AssetName);
+        File.WriteAllBytes(next, data);
+        RunAfterClose("--replace", stage, next);
+    }
+
+    static string NewHelperDirectory()
+    {
+        return Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "IFZ-ModPanel-" + Guid.NewGuid().ToString("N"))).FullName;
+    }
+
+    void RunAfterClose(string mode, string stage, string next)
+    {
         string target = Application.ExecutablePath;
-        string args = String.Format("--replace {0} \"{1}\" \"{2}\"",
-            Process.GetCurrentProcess().Id, target, Path.Combine(stage, AssetName));
-        Process.Start(new ProcessStartInfo(helper, args) { WorkingDirectory = stage, UseShellExecute = false });
+        string helper = Path.Combine(stage, "Maintenance.exe");
+        File.Copy(target, helper);
+        string quote = ((char)34).ToString();
+        string args = mode + " " + Process.GetCurrentProcess().Id + " " + quote + target + quote;
+        if (next != null) args += " " + quote + next + quote;
+        using (Process.Start(new ProcessStartInfo(helper, args) { WorkingDirectory = stage, UseShellExecute = false })) { }
         Close();
+    }
+
+    static void WaitForLauncherExit(string value)
+    {
+        int pid = int.Parse(value);
+        Process original = null;
+        try { original = Process.GetProcessById(pid); }
+        catch (ArgumentException) { }
+        if (original != null)
+            using (original)
+                if (!original.WaitForExit(15000)) throw new IOException(HubName + " 尚未退出。");
     }
 
     static void ReplaceLauncher(string[] args)
@@ -50,5 +72,6 @@ partial class ModPanel
         finally { File.Delete(pending); }
     }
 }
+
 
 
