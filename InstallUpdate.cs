@@ -37,7 +37,7 @@ partial class ModPanel
             catch (ArgumentException) { }
             if (previous != null)
                 using (previous)
-                    if (!previous.WaitForExit(15000)) throw new IOException("MOD面板尚未退出。");
+                    if (!previous.WaitForExit(15000)) throw new IOException(HubName + " 尚未退出。");
             File.Copy(next, pending);
             File.Replace(pending, target, target + ".previous");
             File.Delete(next);
@@ -45,8 +45,10 @@ partial class ModPanel
         }
         catch (Exception error)
         {
-            MessageBox.Show("更新未完成\n" + error.Message, "MOD面板");
+            MessageBox.Show("更新未完成\n" + error.Message, HubName);
         }
         finally { File.Delete(pending); }
     }
 }
+
+
