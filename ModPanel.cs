@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 partial class ModPanel : Form
 {
-    const int VersionNumber = 1;
+    const int VersionNumber = 2;
     const string Repository = "lkhr1722253349-maker/IFZ-ModPanel";
     const string ReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
     static readonly string Root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
@@ -18,11 +18,15 @@ partial class ModPanel : Form
     static readonly string Saves = Path.GetFullPath(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         @"..\LocalLow\JutsuGames\Infection Free Zone\Saves"));
-    static readonly Color Surface = Color.FromArgb(22, 34, 39);
-    static readonly Color Rail = Color.FromArgb(30, 48, 53);
-    static readonly Color Accent = Color.FromArgb(114, 221, 194);
+    static readonly Color Surface = Color.FromArgb(27, 27, 28);
+    static readonly Color Rail = Color.FromArgb(34, 34, 37);
+    static readonly Color Accent = Color.FromArgb(112, 159, 255);
+    static readonly Color Border = Color.FromArgb(68, 68, 76);
+    static readonly Color Yellow = Color.FromArgb(245, 206, 104);
+    static readonly Color Red = Color.FromArgb(255, 132, 133);
+    readonly Button[] navigation = new Button[3];
     readonly Panel content = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
-    readonly Label updateStatus = new Label { Dock = DockStyle.Bottom, Height = 30, ForeColor = Color.Gainsboro, Padding = new Padding(14,0,0,0) };
+    readonly Label updateStatus = new Label { Dock = DockStyle.Bottom, Height = 30, ForeColor = Yellow, Padding = new Padding(14,0,0,0) };
 
     [STAThread]
     static void Main(string[] args)
@@ -39,18 +43,28 @@ partial class ModPanel : Form
         ClientSize = new Size(900, 560);
         MinimumSize = new Size(740, 455);
         StartPosition = FormStartPosition.CenterScreen;
-        Font = new Font("Microsoft YaHei UI", 10);
+        Font = new Font("Microsoft YaHei UI Light", 10);
         ForeColor = Color.WhiteSmoke;
         var side = new Panel { Dock = DockStyle.Left, Width = 172, BackColor = Rail };
         var title = new Label { Dock = DockStyle.Top, Height = 82, Text = "MOD面板",
-            Font = new Font(Font.FontFamily, 16, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter };
+            Font = new Font(Font.FontFamily, 15, FontStyle.Regular), TextAlign = ContentAlignment.MiddleCenter };
         var release = Button("GitHub Releases", delegate { Process.Start(ReleaseUrl); });
         release.Dock = DockStyle.Bottom;
+        release.ForeColor = Accent;
         var version = new Label { Dock = DockStyle.Bottom, Height = 32, Text = VersionNumber.ToString(),
-            TextAlign = ContentAlignment.MiddleCenter, ForeColor = Accent };
+            TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Silver };
         side.Controls.Add(release); side.Controls.Add(version);
-        foreach (var item in new[] { Button("存档", ShowSaves), Button("MOD", ShowMods), Button("主页", ShowHome) })
-        { item.Dock = DockStyle.Top; side.Controls.Add(item); }
+        navigation[0] = Button("主页", ShowHome);
+        navigation[1] = Button("MOD", ShowMods);
+        navigation[2] = Button("存档", ShowSaves);
+        for (int index = navigation.Length - 1; index >= 0; index--)
+        {
+            var item = navigation[index];
+            item.Dock = DockStyle.Top;
+            item.TextAlign = ContentAlignment.MiddleLeft;
+            item.Padding = new Padding(21, 0, 0, 0);
+            side.Controls.Add(item);
+        }
         side.Controls.Add(title);
         Controls.Add(content); Controls.Add(updateStatus); Controls.Add(side);
         updateStatus.BackColor = Surface;
@@ -62,7 +76,9 @@ partial class ModPanel : Form
     {
         var button = new Button { Text = text, Height = 46, Width = 135, FlatStyle = FlatStyle.Flat,
             BackColor = Rail, ForeColor = Color.WhiteSmoke, Cursor = Cursors.Hand };
-        button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.BorderColor = Border;
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(55, 55, 60);
         button.Click += delegate { RunAction(click); };
         return button;
     }
@@ -73,15 +89,28 @@ partial class ModPanel : Form
         catch (Exception error) { MessageBox.Show(this, error.Message, "操作失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
+    void SelectPage(int selected)
+    {
+        for (int index = 0; index < navigation.Length; index++)
+        {
+            var item = navigation[index];
+            item.ForeColor = index == selected ? Accent : Color.WhiteSmoke;
+            item.FlatAppearance.BorderSize = index == selected ? 1 : 0;
+            item.FlatAppearance.BorderColor = Accent;
+            item.BackColor = index == selected ? Color.FromArgb(29, 36, 50) : Rail;
+        }
+    }
+
     void ShowHome()
     {
+        SelectPage(0);
         foreach (var old in content.Controls.Cast<Control>().ToArray()) old.Dispose();
         var center = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1 };
         var play = Button("启动游戏", delegate { Process.Start("steam://rungameid/1465460"); });
         play.Anchor = AnchorStyles.None;
         play.Size = new Size(230, 58);
-        play.BackColor = Accent;
-        play.ForeColor = Surface;
+        play.FlatAppearance.BorderColor = Accent;
+        play.ForeColor = Accent;
         center.Controls.Add(play, 0, 0);
         content.Controls.Add(center);
     }
@@ -108,6 +137,7 @@ partial class ModPanel : Form
 
     void ShowMods()
     {
+        SelectPage(1);
         var rows = Rows("已安装 MOD");
         if (!Directory.Exists(Plugins)) return;
         foreach (var path in Directory.EnumerateFiles(Plugins, "*", SearchOption.AllDirectories)
@@ -169,6 +199,7 @@ partial class ModPanel : Form
     }
     void ShowSaves()
     {
+        SelectPage(2);
         var rows = Rows("本机存档");
         if (!Directory.Exists(Saves)) { Row(rows, "尚未找到本机存档", "", "", null, null, false); return; }
         Row(rows, "存档目录", "", "打开", delegate { Process.Start(Saves); }, null, false);
@@ -184,7 +215,7 @@ partial class ModPanel : Form
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(23,0,23,18) };
         var rows = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
         rows.Controls.Add(new Label { Text = title, Height = 70, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font(Font.FontFamily, 19, FontStyle.Bold), ForeColor = Accent });
+            Font = new Font(Font.FontFamily, 18, FontStyle.Regular), ForeColor = Accent });
         scroll.Controls.Add(rows);
         content.Controls.Add(scroll);
         return rows;
@@ -206,12 +237,13 @@ partial class ModPanel : Form
         {
             var state = Button(action, click);
             state.Dock = DockStyle.Fill;
-            state.BackColor = enabled ? Accent : Color.FromArgb(50,68,73);
-            if (enabled) state.ForeColor = Surface;
+            state.BackColor = enabled ? Color.FromArgb(29, 36, 50) : Surface;
+            if (enabled) { state.ForeColor = Accent; state.FlatAppearance.BorderColor = Accent; }
             row.Controls.Add(state, 2, 0);
         }
-        if (remove != null) { var delete = Button("卸载", remove); delete.Dock = DockStyle.Fill; row.Controls.Add(delete, 3, 0); }
+        if (remove != null) { var delete = Button("卸载", remove); delete.Dock = DockStyle.Fill; delete.ForeColor = Red; row.Controls.Add(delete, 3, 0); }
         rows.Controls.Add(row);
     }
 }
+
 
