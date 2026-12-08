@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 partial class ModPanel : Form
 {
-    const int VersionNumber = 7;
+    const int VersionNumber = 8;
     const string HubName = "IFZ Mod Hub";
     const string Repository = "lkhr1722253349-maker/IFZ-ModPanel";
     const string ReleaseUrl = "https://github.com/" + Repository + "/releases/latest";
@@ -21,12 +21,25 @@ partial class ModPanel : Form
     static readonly string Saves = Path.GetFullPath(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         @"..\LocalLow\JutsuGames\Infection Free Zone\Saves"));
-    static readonly Color Surface = Color.FromArgb(19, 20, 24);
-    static readonly Color Rail = Color.FromArgb(30, 32, 38);
+    static readonly Color Surface = Color.FromArgb(20, 22, 27);
+    static readonly Color Rail = Color.FromArgb(30, 33, 40);
     static readonly Color Accent = Color.FromArgb(181, 204, 255);
     static readonly Color Border = Color.FromArgb(103, 110, 126);
     static readonly Color Yellow = Color.FromArgb(245, 206, 104);
     static readonly Color Red = Color.FromArgb(255, 132, 133);
+    const int CanvasWidth = 1000;
+    const int CanvasHeight = 620;
+    readonly Panel canvas = new Panel { BackColor = Surface };
+    Panel sidebar;
+    Label sidebarTitle;
+    Label versionLabel;
+    Button releaseButton;
+    Font bodyFont;
+    Font headingFont;
+    Font brandFont;
+    Font supportingFont;
+    double uiScale = 1;
+    int selectedPage;
     Button pendingSaveDelete;
     Button gameButton;
     readonly Timer gameMonitor = new Timer { Interval = 600 };
@@ -46,24 +59,24 @@ partial class ModPanel : Form
     ModPanel()
     {
         Text = HubName + " · 无感染区";
-        AutoScaleDimensions = new SizeF(96F, 96F);
-        AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(1000, 618);
+
+        AutoScaleMode = AutoScaleMode.None;
+        ClientSize = new Size(CanvasWidth, CanvasHeight);
         MinimumSize = new Size(790, 455);
         StartPosition = FormStartPosition.CenterScreen;
-        Font = new Font("Microsoft YaHei UI", 10);
+
         BackColor = Surface;
         ForeColor = Color.FromArgb(233, 234, 241);
-        var side = new Panel { Dock = DockStyle.Left, Width = 208, BackColor = Rail, Padding = new Padding(12, 0, 12, 10) };
-        var title = new SidebarTitle { Dock = DockStyle.Top, Height = 91, Text = HubName,
-            Font = new Font(new FontFamily("Microsoft YaHei UI Light"), 17, FontStyle.Regular), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(13,0,0,0) };
-        var release = Button("GitHub Releases", delegate { Process.Start(ReleaseUrl); });
-        release.Dock = DockStyle.Bottom;
-        release.ForeColor = Accent;
-        release.FlatAppearance.BorderSize = 0;
-        var version = new Label { Dock = DockStyle.Bottom, Height = 32, Text = VersionNumber.ToString(),
+        sidebar = new Panel { Dock = DockStyle.Left, BackColor = Rail };
+        sidebarTitle = new SidebarTitle { Dock = DockStyle.Top, Text = HubName,
+            TextAlign = ContentAlignment.MiddleLeft };
+        releaseButton = Button("GitHub Releases", delegate { Process.Start(ReleaseUrl); });
+        releaseButton.Dock = DockStyle.Bottom;
+        releaseButton.ForeColor = Accent;
+        releaseButton.FlatAppearance.BorderSize = 0;
+        versionLabel = new Label { Dock = DockStyle.Bottom, Text = VersionNumber.ToString(),
             TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Silver };
-        side.Controls.Add(release); side.Controls.Add(version);
+        sidebar.Controls.Add(releaseButton); sidebar.Controls.Add(versionLabel);
         navigation[0] = Button("主页", ShowHome);
         navigation[1] = Button("MOD", ShowMods);
         navigation[2] = Button("存档", ShowSaves);
@@ -72,20 +85,22 @@ partial class ModPanel : Form
             var item = navigation[index];
             item.Dock = DockStyle.Top;
             item.TextAlign = ContentAlignment.MiddleLeft;
-            item.Height = 54;
-            item.Padding = new Padding(21, 0, 0, 0);
-            side.Controls.Add(item);
+
+
+            sidebar.Controls.Add(item);
         }
-        side.Controls.Add(title);
-        Controls.Add(content); Controls.Add(updateStatus); Controls.Add(side);
+        sidebar.Controls.Add(sidebarTitle);
+        canvas.Controls.Add(content); canvas.Controls.Add(updateStatus); canvas.Controls.Add(sidebar);
+        Controls.Add(canvas);
         updateStatus.BackColor = Surface;
-        ShowHome();
+        UpdateCanvas(true);
+        Resize += delegate { UpdateCanvas(false); };
         gameMonitor.Tick += delegate { RefreshGameButton(); };
         Shown += async delegate {
             gameMonitor.Start();
             await CheckUpdates();
         };
-        Disposed += delegate { gameMonitor.Dispose(); };
+        Disposed += delegate { gameMonitor.Dispose(); DisposeUiFonts(); };
     }
 
     Button Button(string text, Action click)
@@ -110,6 +125,7 @@ partial class ModPanel : Form
 
     void SelectPage(int selected)
     {
+        selectedPage = selected;
         for (int index = 0; index < navigation.Length; index++)
         {
             var item = navigation[index];
@@ -124,19 +140,80 @@ partial class ModPanel : Form
     {
         SelectPage(0);
         foreach (var old in content.Controls.Cast<Control>().ToArray()) old.Dispose();
-        var center = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1 };
+        var stage = new Panel { Dock = DockStyle.Fill, Padding = new Padding(UiPixels(24)), BackColor = Surface };
+        var center = new HeroPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1,
+            BackColor = Color.FromArgb(32, 36, 47), Unit = uiScale };
         gameButton = Button("启动游戏", ToggleGame);
         gameButton.Anchor = AnchorStyles.None;
         gameButton.Size = new Size(UiPixels(232), UiPixels(62));
         gameButton.FlatAppearance.BorderSize = 0;
         center.Controls.Add(gameButton, 0, 0);
-        content.Controls.Add(center);
+        stage.Controls.Add(center);
+        content.Controls.Add(stage);
         RefreshGameButton();
     }
 
     int UiPixels(int logicalPixels)
     {
-        return (logicalPixels * DeviceDpi + 48) / 96;
+        return (int)Math.Round(logicalPixels * uiScale);
+    }
+
+    void DisposeUiFonts()
+    {
+        foreach (var font in new[] { bodyFont, headingFont, brandFont, supportingFont })
+            if (font != null) font.Dispose();
+    }
+
+    void UpdateCanvas(bool force)
+    {
+        if (ClientSize.Width < 1 || ClientSize.Height < 1 || WindowState == FormWindowState.Minimized) return;
+        double scale = Math.Min(ClientSize.Width / (double)CanvasWidth, ClientSize.Height / (double)CanvasHeight);
+        int w = (int)Math.Round(CanvasWidth * scale);
+        int h = (int)Math.Round(CanvasHeight * scale);
+        canvas.Bounds = new Rectangle((ClientSize.Width - w) / 2, (ClientSize.Height - h) / 2, w, h);
+        if (!force && Math.Abs(uiScale - scale) < 0.006) return;
+
+        var scroll = content.Controls.OfType<ScrollableControl>().FirstOrDefault();
+        double offset = scroll == null ? 0 : -scroll.AutoScrollPosition.Y / uiScale;
+        uiScale = scale;
+        canvas.SuspendLayout();
+        sidebar.SuspendLayout();
+        try
+        {
+            ResetSaveDelete();
+            var oldFonts = new[] { bodyFont, headingFont, brandFont, supportingFont };
+            bodyFont = new Font("Microsoft YaHei UI", UiPixels(14), GraphicsUnit.Pixel);
+            headingFont = new Font("Microsoft YaHei UI Light", UiPixels(32), GraphicsUnit.Pixel);
+            brandFont = new Font("Segoe UI", UiPixels(23), GraphicsUnit.Pixel);
+            supportingFont = new Font("Microsoft YaHei UI", UiPixels(13), GraphicsUnit.Pixel);
+            canvas.Font = bodyFont;
+            sidebar.Width = UiPixels(218);
+            sidebar.Padding = new Padding(UiPixels(13), 0, UiPixels(13), UiPixels(10));
+            sidebarTitle.Height = UiPixels(95);
+            sidebarTitle.Padding = new Padding(UiPixels(14), 0, UiPixels(5), 0);
+            sidebarTitle.Font = brandFont;
+            releaseButton.Height = UiPixels(43);
+            versionLabel.Height = UiPixels(29);
+            updateStatus.Height = UiPixels(27);
+            updateStatus.Padding = new Padding(UiPixels(16), 0, 0, 0);
+            foreach (var item in navigation)
+            {
+                item.Height = UiPixels(53);
+                item.Padding = new Padding(UiPixels(22), 0, 0, 0);
+            }
+            if (selectedPage == 1) ShowMods();
+            else if (selectedPage == 2) ShowSaves();
+            else ShowHome();
+            foreach (var font in oldFonts)
+                if (font != null) font.Dispose();
+        }
+        finally
+        {
+            sidebar.ResumeLayout(true);
+            canvas.ResumeLayout(true);
+        }
+        var nextScroll = content.Controls.OfType<ScrollableControl>().FirstOrDefault();
+        if (nextScroll != null && offset > 0) nextScroll.AutoScrollPosition = new Point(0, (int)Math.Round(offset * uiScale));
     }
 
     void RefreshGameButton()
@@ -319,7 +396,7 @@ partial class ModPanel : Form
         var address = new TextBox {
             Text = Saves, ReadOnly = true, BorderStyle = BorderStyle.None,
             AccessibleName = "存档目录地址", BackColor = Rail, ForeColor = Color.Gainsboro,
-            Font = new Font(Font.FontFamily, 10F), Margin = new Padding(UiPixels(12), 0, UiPixels(6), 0),
+            Font = supportingFont, Margin = new Padding(UiPixels(12), 0, UiPixels(6), 0),
             Anchor = AnchorStyles.Left | AnchorStyles.Right
         };
         address.MouseDown += delegate { ResetSaveDelete(); };
@@ -338,7 +415,7 @@ partial class ModPanel : Form
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(UiPixels(35), UiPixels(5), UiPixels(35), UiPixels(22)) };
         var rows = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
         rows.Controls.Add(new Label { Text = title, Height = UiPixels(88), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font(new FontFamily("Microsoft YaHei UI Light"), 25, FontStyle.Regular), ForeColor = ForeColor });
+            Font = headingFont, ForeColor = ForeColor });
         scroll.Controls.Add(rows);
         content.Controls.Add(scroll);
         return rows;
@@ -352,9 +429,9 @@ partial class ModPanel : Form
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(151)));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(87)));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiPixels(93)));
-        row.Controls.Add(new Label { Text = name, AutoEllipsis = true, Dock = DockStyle.Fill, BackColor = Rail, Margin = new Padding(0, 3, 0, 3),
+        row.Controls.Add(new Label { Text = name, AutoEllipsis = true, Dock = DockStyle.Fill, BackColor = Rail, Margin = new Padding(0, UiPixels(3), 0, UiPixels(3)),
             Padding = new Padding(UiPixels(16),0,0,0), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-        row.Controls.Add(new Label { Text = detail, AutoEllipsis = true, Dock = DockStyle.Fill, BackColor = Rail, Margin = new Padding(0, 3, 0, 3),
+        row.Controls.Add(new Label { Text = detail, AutoEllipsis = true, Dock = DockStyle.Fill, BackColor = Rail, Margin = new Padding(0, UiPixels(3), 0, UiPixels(3)),
             ForeColor = Color.LightGray, TextAlign = ContentAlignment.MiddleLeft }, 1, 0);
         if (click != null)
         {
@@ -390,6 +467,35 @@ partial class ModPanel : Form
         path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
         path.CloseFigure();
         return path;
+    }
+
+
+
+    sealed class HeroPanel : TableLayoutPanel
+    {
+        public double Unit { get; set; }
+        protected override void OnPaintBackground(PaintEventArgs args)
+        {
+            var g = args.Graphics;
+            g.Clear(Surface);
+            if (Width < 4 || Height < 4) return;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var clip = Rounded(ClientRectangle, (int)(34 * Unit)))
+            using (var fill = new SolidBrush(BackColor))
+            {
+                g.FillPath(fill, clip);
+                var state = g.Save();
+                g.SetClip(clip);
+                var size = (int)(330 * Unit);
+                using (var blue = new SolidBrush(Color.FromArgb(40, 54, 86)))
+                    g.FillEllipse(blue, Width - size * 2 / 3, -size / 2, size, size);
+                using (var gold = new SolidBrush(Color.FromArgb(58, 49, 47)))
+                    g.FillEllipse(gold, -size * 3 / 4, Height - size * 2 / 3, size, size);
+                using (var line = new Pen(Color.FromArgb(74, 94, 139), (float)(2 * Unit)))
+                    g.DrawEllipse(line, Width - size * 3 / 4, -size * 2 / 5, size, size);
+                g.Restore(state);
+            }
+        }
     }
 
     sealed class SidebarTitle : Label
@@ -453,7 +559,7 @@ partial class ModPanel : Form
             var graphics = args.Graphics;
             graphics.Clear(Parent is MaterialRow ? ((MaterialRow)Parent).Fill : Parent == null ? Surface : Parent.BackColor);
             if (Width < 4 || Height < 4) return;
-            float scale = graphics.DpiX / 96F;
+            float scale = Font.Unit == GraphicsUnit.Pixel ? Font.Size / 14F : Font.SizeInPoints / 10.5F;
             int gap = (int)(7 * scale);
             int iconWidth = (int)(19 * scale);
             var bounds = new Rectangle(1, 1, Width - 3, Height - 3);
@@ -484,7 +590,7 @@ partial class ModPanel : Form
                 : Math.Max(gap, (Width - textWidth - (icon.Length == 0 ? 0 : iconWidth + gap)) / 2);
             if (icon.Length != 0)
             {
-                using (var iconFont = new Font("Segoe MDL2 Assets", 11F))
+                using (var iconFont = new Font("Segoe MDL2 Assets", 16F * scale, GraphicsUnit.Pixel))
                     TextRenderer.DrawText(graphics, icon, iconFont, new Rectangle(left, 0, iconWidth, Height), ForeColor, flags);
                 left += iconWidth + gap;
             }
@@ -493,6 +599,8 @@ partial class ModPanel : Form
         }
     }
 }
+
+
 
 
 
