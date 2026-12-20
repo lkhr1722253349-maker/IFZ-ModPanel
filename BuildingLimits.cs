@@ -8,9 +8,9 @@ using GameCustomization;
 using UnityEngine;
 using UnityEngine.UI;
 
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.1.0")]
 
-[BepInPlugin("ling.ifz.buildinglimits", "IFZ Building Limits", "1.2.0")]
+[BepInPlugin("ling.ifz.buildinglimits", "IFZ Building Limits", "1.2.1")]
 public sealed class BuildingLimits : BaseUnityPlugin
 {
     private static ConfigEntry<bool> unlimitedArea;
@@ -107,12 +107,29 @@ internal static class TerrainSettings
         RemoveLegacyOverride();
     }
 
-    private static void ShowToggle(TerrainElevation ___terrainElevation, GameCustomize ____customize)
+    private static void ShowToggle(TerrainElevation ___terrainElevation, GameCustomize ____customize, FriendlyFire ___friendlyFire)
     {
         RemoveLegacyOverride();
         if (___terrainElevation == null || ____customize == null) return;
 
-        // Restore the original control and its original setting/cancel/reset handlers.
+        // Align the restored row with Friendly Fire, one native row below it.
+        if (___friendlyFire != null)
+        {
+            var target = ___terrainElevation.transform as RectTransform;
+            var reference = ___friendlyFire.transform as RectTransform;
+            if (target != null && reference != null)
+            {
+                var parent = reference.parent;
+                if (target.parent != parent) target.SetParent(parent, false);
+                target.anchorMin = reference.anchorMin;
+                target.anchorMax = reference.anchorMax;
+                target.pivot = reference.pivot;
+                target.sizeDelta = reference.sizeDelta;
+                target.localScale = reference.localScale;
+                target.anchoredPosition3D = reference.anchoredPosition3D - new Vector3(0, Mathf.Max(48f, reference.rect.height + 24f), 0);
+                target.SetSiblingIndex(reference.GetSiblingIndex() + 1);
+            }
+        }
         ___terrainElevation.gameObject.SetActive(true);
         var toggle = AccessTools.Field(typeof(TerrainElevation), "toggle").GetValue(___terrainElevation) as Toggle;
         if (toggle != null)
@@ -131,5 +148,6 @@ internal static class TerrainSettings
             new Harmony("ling.ifz.buildinglimits").Unpatch(getter, HarmonyPatchType.Prefix, "ling.ifz.flatterrain");
     }
 }
+
 
 
