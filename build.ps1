@@ -11,10 +11,11 @@ $refs += "/r:$core\BepInEx.dll","/r:$core\0Harmony.dll"
 if ($LASTEXITCODE) { throw 'Save bridge build failed' }
 & $csc /nologo /target:winexe "/win32manifest:$PSScriptRoot\app.manifest" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Net.Http.dll /r:System.IO.Compression.dll "/resource:$dist\IFZSaveBridge.dll,IFZSaveBridge.dll" /r:Microsoft.VisualBasic.dll "/out:$dist\IFZModHub.exe" "$PSScriptRoot\ModPanel.cs" "$PSScriptRoot\Updater.cs" "$PSScriptRoot\InstallUpdate.cs" "$PSScriptRoot\Community.cs" "$PSScriptRoot\Settings.cs" "$PSScriptRoot\SaveBridgeProtocol.cs" "$PSScriptRoot\NativeSaves.cs" "$PSScriptRoot\MaterialControls.cs"
 if ($LASTEXITCODE) { throw 'Launcher build failed' }
-& $csc /nologo /target:library "/out:$dist\IFZBuildingLimits.dll" @refs "$PSScriptRoot\BuildingLimits.cs"
+& $csc /nologo /target:library "/out:$dist\IFZBuildingLimits.dll" "/r:$managed\JutsuGamesConfig.dll" "/r:$managed\UnityEngine.UI.dll" @refs "$PSScriptRoot\BuildingLimits.cs"
 if ($LASTEXITCODE) { throw 'Building mod build failed' }
 & $csc /nologo /target:library "/out:$dist\IFZFlatTerrain.dll" @refs "$PSScriptRoot\FlatTerrain.cs"
 if ($LASTEXITCODE) { throw 'Terrain mod build failed' }
+
 
 
 
